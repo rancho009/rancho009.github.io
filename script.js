@@ -102,6 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initMobileMenu();
   initRevealAnimations();
   initNavMotionBubble();
+  initMobileDockBubble();
   initAchievementFilters();
   initModal();
   initCopyEmail();
@@ -110,6 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 let syncNavBubbleToActive = () => {};
+let syncMobileDockToSection = () => {};
 
 function initNavMotionBubble() {
   const nav = document.getElementById('navLinks');
@@ -201,6 +203,59 @@ function initNavMotionBubble() {
     document.fonts.ready.then(() => syncNavBubbleToActive());
   }
   requestAnimationFrame(() => syncNavBubbleToActive());
+}
+
+function initMobileDockBubble() {
+  const dock = document.getElementById('mobileDock');
+  const bubble = document.getElementById('mobileDockBubble');
+  if (!dock || !bubble) return;
+
+  const links = Array.from(dock.querySelectorAll('.mobile-dock-link'));
+  if (!links.length) return;
+
+  let currentLink = links[0];
+
+  const moveDockBubble = (target) => {
+    if (!target || getComputedStyle(dock).display === 'none') return;
+    if (target.offsetWidth === 0) return;
+
+    bubble.style.setProperty('--mbx', `${target.offsetLeft.toFixed(1)}px`);
+    bubble.style.width = `${target.offsetWidth.toFixed(1)}px`;
+    bubble.classList.add('is-visible');
+    currentLink = target;
+    links.forEach((l) => l.classList.toggle('is-bubbled', l === target));
+  };
+
+  syncMobileDockToSection = (sectionId) => {
+    const mapped = sectionId === 'journey' ? 'projects' : sectionId;
+    const match = links.find((l) => l.dataset.section === mapped);
+    if (match) {
+      links.forEach((l) => l.classList.toggle('is-active', l === match));
+      moveDockBubble(match);
+    } else {
+      const active = dock.querySelector('.mobile-dock-link.is-active') || links[0];
+      moveDockBubble(active);
+    }
+  };
+
+  links.forEach((link) => {
+    link.addEventListener('pointerdown', () => {
+      bubble.classList.add('is-pressed');
+      moveDockBubble(link);
+    });
+    link.addEventListener('pointerup', () => bubble.classList.remove('is-pressed'));
+    link.addEventListener('pointercancel', () => bubble.classList.remove('is-pressed'));
+    link.addEventListener('click', () => {
+      links.forEach((l) => l.classList.toggle('is-active', l === link));
+      moveDockBubble(link);
+    });
+  });
+
+  window.addEventListener('resize', () => moveDockBubble(currentLink));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => moveDockBubble(currentLink));
+  }
+  requestAnimationFrame(() => moveDockBubble(currentLink));
 }
 
 function initYear() {
@@ -324,15 +379,13 @@ function initAchievementFilters() {
 
   const moveFilterBubble = (target) => {
     if (!tabsWrap || !bubble || !target) return;
-    const wrapRect = tabsWrap.getBoundingClientRect();
-    const rect = target.getBoundingClientRect();
-    if (rect.width === 0) return;
+    if (target.offsetWidth === 0) return;
 
-    const x = rect.left - wrapRect.left;
-    const y = rect.top - wrapRect.top;
+    const x = target.offsetLeft;
+    const y = target.offsetTop;
     bubble.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
-    bubble.style.width = `${rect.width.toFixed(1)}px`;
-    bubble.style.height = `${rect.height.toFixed(1)}px`;
+    bubble.style.width = `${target.offsetWidth.toFixed(1)}px`;
+    bubble.style.height = `${target.offsetHeight.toFixed(1)}px`;
     bubble.classList.add('is-visible');
 
     buttons.forEach((b) => b.classList.toggle('is-bubbled', b === target));
@@ -347,6 +400,9 @@ function initAchievementFilters() {
     btn.addEventListener('pointerenter', () => {
       isHoveringTabs = true;
       moveFilterBubble(btn);
+      if (window.innerWidth <= 640 && btn.scrollIntoView) {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
     });
 
     btn.addEventListener('pointermove', (e) => {
@@ -366,6 +422,9 @@ function initAchievementFilters() {
       });
 
       moveFilterBubble(btn);
+      if (window.innerWidth <= 640 && btn.scrollIntoView) {
+        btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
 
       cards.forEach((card) => {
         const cats = (card.dataset.category || '').split(' ');
@@ -522,7 +581,7 @@ function initCardTilt() {
 function initActiveNavTracking() {
   const sections = document.querySelectorAll('main section[id]');
   const navLinks = document.querySelectorAll('.nav-link');
-  if (!sections.length || !navLinks.length || !('IntersectionObserver' in window)) return;
+  if (!sections.length || !('IntersectionObserver' in window)) return;
 
   const observer = new IntersectionObserver(
     (entries) => {
@@ -533,6 +592,7 @@ function initActiveNavTracking() {
             link.classList.toggle('is-active', link.getAttribute('href') === `#${id}`);
           });
           syncNavBubbleToActive();
+          syncMobileDockToSection(id);
         }
       });
     },
